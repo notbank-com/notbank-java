@@ -41,7 +41,9 @@ public class StandardNbResponseHandler {
       // means is not this kind of error, is another structure instead
       try {
         var nbError = responseErrorJsonAdapter.fromJson(jsonStr);
-        if (nbError != null && nbError.status != null && nbError.status.equals("error")) {
+        // Any status other than success is an error: the server answers a missing
+        // two-factor code with status "pending".
+        if (nbError != null && nbError.status != null && !nbError.status.equals("success")) {
           return Either.left(
               NotbankException.Factory.create(nbError));
         }
@@ -76,7 +78,7 @@ public class StandardNbResponseHandler {
         return Optional.empty();
       }
       if (standardErrorResponse.status != null
-          && standardErrorResponse.status.equals("error")) {
+          && (standardErrorResponse.status.equals("error") || standardErrorResponse.code != null)) {
         return Optional.empty();
       }
       return Optional.of(Either.left(standardResponse));

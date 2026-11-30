@@ -1,18 +1,24 @@
 package exchange.notbank.wallet;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import exchange.notbank.CredentialsLoader.UserCredentials;
 import exchange.notbank.NotbankClient;
 import exchange.notbank.TestHelper;
+import exchange.notbank.core.NotbankException;
 import exchange.notbank.wallet.constants.BankAccountKind;
 import exchange.notbank.wallet.constants.DepositPaymentMethod;
 import exchange.notbank.wallet.constants.UpdateOneStepWithdrawAction;
+import exchange.notbank.wallet.constants.WithdrawalPaymentMethod;
 import exchange.notbank.wallet.paramBuilders.AddClientBankAccountParamBuilder;
 import exchange.notbank.wallet.paramBuilders.AddWhitelistedAddressesParamBuilder;
 import exchange.notbank.wallet.paramBuilders.ConfirmFiatWithdrawParamBuilder;
@@ -190,6 +196,7 @@ public class WalletServiceTest {
   }
 
   @Test
+  @SuppressWarnings("deprecation")
   public void createFiatWithdraw() {
     var futureResponse = client.getWalletService().createFiatWithdraw(new CreateFiatWithdrawParamBuilder(
         credentials.accountId,
@@ -200,7 +207,73 @@ public class WalletServiceTest {
     TestHelper.checkNoError(futureResponse);
   }
 
+  // Set an ARS bank account of the test environment before running the CVU tests.
+  private static final String AR_BANK_ACCOUNT_ID = "00000000-0000-0000-0000-000000000000";
+  private static final boolean AR_BANK_ACCOUNT_NOT_SET = AR_BANK_ACCOUNT_ID.equals("00000000-0000-0000-0000-000000000000");
+
   @Test
+  public void createArsBankTransferWithdrawWithOtp() {
+    var futureResponse = client.getWalletService().createFiatWithdraw(new CreateFiatWithdrawParamBuilder(
+        credentials.accountId,
+        WithdrawalPaymentMethod.BANK_TRANSFER,
+        "ARS",
+        new BigDecimal("1000"))
+        .cbu("0000003100000000000000")
+        .cuit("20123456789")
+        .name("Test User")
+        .otp("123456"));
+    TestHelper.checkNoError(futureResponse);
+  }
+
+  @Test
+  public void createArsBankTransferWithdrawRequiresTwoFactor() throws Exception {
+    // Turning the switch off needs an otp, so the test skips instead of
+    // creating a withdrawal without two-factor.
+    var oneStep = client.getWalletService()
+        .getOneStepWithdrawStatus(new GetWithdrawConfigStatusParamBuilder(credentials.accountId)).get();
+    Assumptions.assumeFalse(Boolean.TRUE.equals(oneStep.enabled), "one step withdraw is enabled on the test account");
+    var futureResponse = client.getWalletService().createFiatWithdraw(new CreateFiatWithdrawParamBuilder(
+        credentials.accountId,
+        WithdrawalPaymentMethod.BANK_TRANSFER,
+        "ARS",
+        new BigDecimal("1000"))
+        .cbu("0000003100000000000000")
+        .cuit("20123456789")
+        .name("Test User"));
+    var exception = Assertions.assertThrows(ExecutionException.class, futureResponse::get);
+    var notbankException = (NotbankException) exception.getCause();
+    Assertions.assertEquals(Optional.of(NotbankException.REQUIRED_TOKEN), notbankException.errorCode);
+    Assertions.assertEquals(Optional.of(401), notbankException.httpStatus);
+  }
+
+  @Test
+  @Disabled("CVU withdrawals are not enabled on the test environment yet")
+  public void createArsCvuWithdrawWithOtp() {
+    Assumptions.assumeFalse(AR_BANK_ACCOUNT_NOT_SET, "set AR_BANK_ACCOUNT_ID");
+    var futureResponse = client.getWalletService().createFiatWithdraw(new CreateFiatWithdrawParamBuilder(
+        credentials.accountId,
+        WithdrawalPaymentMethod.CVU,
+        "ARS",
+        new BigDecimal("1000"))
+        .bankAccountId(AR_BANK_ACCOUNT_ID)
+        .otp("123456"));
+    TestHelper.checkNoError(futureResponse);
+  }
+
+  @Test
+  public void createArsGeneralCvuWithdraw() {
+    Assumptions.assumeFalse(AR_BANK_ACCOUNT_NOT_SET, "set AR_BANK_ACCOUNT_ID");
+    var futureResponse = client.getWalletService().createFiatWithdraw(new CreateFiatWithdrawParamBuilder(
+        credentials.accountId,
+        WithdrawalPaymentMethod.GENERAL_CVU,
+        "ARS",
+        new BigDecimal("1000"))
+        .bankAccountId(AR_BANK_ACCOUNT_ID));
+    TestHelper.checkNoError(futureResponse);
+  }
+
+  @Test
+  @SuppressWarnings("deprecation")
   public void confirmFiatWithdraw() {
     var futureResponse = client.getWalletService().confirmFiatWithdraw(
         new ConfirmFiatWithdrawParamBuilder(UUID.fromString("32347216-4a4c-49ee-b0a5-1ad993fe522b"), "123456"));
