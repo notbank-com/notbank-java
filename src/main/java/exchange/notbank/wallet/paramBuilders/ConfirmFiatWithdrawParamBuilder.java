@@ -7,6 +7,11 @@ import java.util.UUID;
 import exchange.notbank.core.HttpConfiguration;
 import exchange.notbank.core.ParamBuilder;
 
+/**
+ * @deprecated Only for withdrawals created before two-factor verification on
+ *             creation; new ARS withdrawals are already authorized.
+ */
+@Deprecated
 public class ConfirmFiatWithdrawParamBuilder implements ParamBuilder {
   protected final Map<String, Object> params;
   protected HttpConfiguration httpConfiguration;

@@ -23,6 +23,7 @@ import exchange.notbank.wallet.responses.QrResponse;
 import exchange.notbank.wallet.responses.Transaction;
 import exchange.notbank.wallet.responses.UrlResponse;
 import exchange.notbank.wallet.responses.WhitelistedAddress;
+import exchange.notbank.wallet.responses.FiatWithdrawConfirmation;
 import exchange.notbank.wallet.responses.WithdrawalIdResponse;
 import exchange.notbank.wallet.responses.WithdrawalConfigurationStatus;
 import io.vavr.Tuple;
@@ -43,6 +44,7 @@ public class WalletServiceResponseAdapter {
   private final JsonAdapter<DataResponse<QrResponse>> qrResponseJsonAdapter;
   private final JsonAdapter<DataResponse<List<CbuOwner>>> cbuOwnerListJsonAdapter;
   private final JsonAdapter<DataResponse<WithdrawalIdResponse>> withdrawalIdResponseJsonAdapter;
+  private final JsonAdapter<DataResponse<FiatWithdrawConfirmation>> fiatWithdrawConfirmationJsonAdapter;
   private final JsonAdapter<DataResponse<WithdrawalConfigurationStatus>> withdrawalConfigurationResponseJsonAdapter;
   private final JsonAdapter<DataResponse<List<Transaction>>> transactionListJsonAdapter;
   private final JsonAdapter<DataResponse<List<List<String>>>> rawProvincesResponseJsonAdapter;
@@ -118,6 +120,8 @@ public class WalletServiceResponseAdapter {
     ParameterizedType RawProvinceListType = Types.newParameterizedType(List.class, RawProvinceAsListType);
     ParameterizedType RawProvincesResponseType = Types.newParameterizedType(DataResponse.class, RawProvinceListType);
     this.rawProvincesResponseJsonAdapter = moshi.adapter(RawProvincesResponseType);
+    this.fiatWithdrawConfirmationJsonAdapter = moshi.adapter(
+        Types.newParameterizedType(DataResponse.class, FiatWithdrawConfirmation.class));
   }
 
   public Either<NotbankException, Void> toNone(String jsonStr) {
@@ -171,6 +175,22 @@ public class WalletServiceResponseAdapter {
 
   Either<NotbankException, List<CbuOwner>> toCbuOwnerList(String jsonStr) {
     return handle(jsonStr, cbuOwnerListJsonAdapter).map(response -> response.data);
+  }
+
+  /**
+   * The server answers a wrong attempt code with status success and
+   * status_code "invalid" in its data.
+   */
+  Either<NotbankException, Void> toConfirmFiatWithdrawResponse(String jsonStr) {
+    return handle(jsonStr, fiatWithdrawConfirmationJsonAdapter)
+        .flatMap(response -> {
+          var data = response.data;
+          if (data != null && "invalid".equals(data.statusCode)) {
+            return Either.left(NotbankException.Factory.create(
+                "invalid attempt code. remaining attempts: " + data.remainingAttempts, "invalid"));
+          }
+          return Either.right(null);
+        });
   }
 
   Either<NotbankException, Optional<UUID>> toOptionalWithdrawalIdResponse(String jsonStr) {

@@ -21,6 +21,7 @@ import com.squareup.moshi.Types;
 
 import exchange.notbank.core.EndpointCategory;
 import exchange.notbank.core.NotbankException;
+import exchange.notbank.core.StandardNbResponseHandler;
 import exchange.notbank.core.constants.HttpMethod;
 import io.vavr.control.Either;
 
@@ -32,6 +33,7 @@ public class HttpClient implements AutoCloseable {
   private final JsonAdapter<List<Map<String, Object>>> listOfMapJsonAdapter;
   private final BiConsumer<HttpRequest, String> peekHttpRequest;
   private final Consumer<HttpResponse<String>> peekJsonResponse;
+  private final StandardNbResponseHandler nbResponseHandler;
 
   public HttpClient(
       String host,
@@ -49,6 +51,7 @@ public class HttpClient implements AutoCloseable {
     this.optRequestTimeoutInMillis = Optional.of(requestTimeoutInMillis);
     this.peekHttpRequest = peekHttpRequest;
     this.peekJsonResponse = peekHttpResponse;
+    this.nbResponseHandler = StandardNbResponseHandler.Factory.create(moshi);
   }
 
   public HttpClient(
@@ -66,6 +69,7 @@ public class HttpClient implements AutoCloseable {
     this.optRequestTimeoutInMillis = Optional.empty();
     this.peekHttpRequest = peekHttpRequest;
     this.peekJsonResponse = peekHttpResponse;
+    this.nbResponseHandler = StandardNbResponseHandler.Factory.create(moshi);
   }
 
   public CompletableFuture<Either<NotbankException, String>> get(
@@ -175,12 +179,19 @@ public class HttpClient implements AutoCloseable {
         .thenApply(response -> handleHttpResponse(endpointCategory, response));
   }
 
-  private Either<NotbankException, String> handleHttpResponse(
+  Either<NotbankException, String> handleHttpResponse(
       EndpointCategory endpointCategory,
       HttpResponse<String> httpResponse) {
     peekJsonResponse.accept(httpResponse);
     var statusCode = httpResponse.statusCode();
     if (endpointCategory.equals(EndpointCategory.NB)) {
+      if (statusCode >= 400) {
+        // Same error the response adapter would raise, plus the HTTP status
+        var handled = nbResponseHandler.handle(httpResponse.body());
+        if (handled.isLeft()) {
+          return Either.left(handled.getLeft().withHttpStatus(statusCode));
+        }
+      }
       return Either.right(httpResponse.body());
     }
     if (statusCode >= 400) {

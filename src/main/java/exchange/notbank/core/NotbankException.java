@@ -8,9 +8,16 @@ import exchange.notbank.core.responses.NbResponse;
 import exchange.notbank.core.responses.StandardResponse;
 
 public class NotbankException extends Exception {
+  /** Text code returned when a two-factor code is required. */
+  public static final String REQUIRED_TOKEN = "required_token";
+
   public final ErrorType errorType;
   public final Optional<Integer> code;
   public final Optional<String> detail;
+  /** Text code of NB errors, for example "required_token". */
+  public final Optional<String> errorCode;
+  /** HTTP status of NB error responses. */
+  public final Optional<Integer> httpStatus;
 
   public NotbankException(
       ErrorType errorType,
@@ -19,10 +26,22 @@ public class NotbankException extends Exception {
       Optional<String> detail
 
   ) {
+    this(errorType, message, code, detail, Optional.empty(), Optional.empty());
+  }
+
+  public NotbankException(
+      ErrorType errorType,
+      String message,
+      Optional<Integer> code,
+      Optional<String> detail,
+      Optional<String> errorCode,
+      Optional<Integer> httpStatus) {
     super(message);
     this.errorType = errorType;
     this.code = code;
     this.detail = detail;
+    this.errorCode = errorCode;
+    this.httpStatus = httpStatus;
   }
 
   public NotbankException(
@@ -33,10 +52,31 @@ public class NotbankException extends Exception {
       Optional<String> detail
 
   ) {
+    this(errorType, message, cause, code, detail, Optional.empty(), Optional.empty());
+  }
+
+  public NotbankException(
+      ErrorType errorType,
+      String message,
+      Throwable cause,
+      Optional<Integer> code,
+      Optional<String> detail,
+      Optional<String> errorCode,
+      Optional<Integer> httpStatus) {
     super(message, cause);
     this.errorType = errorType;
     this.code = code;
     this.detail = detail;
+    this.errorCode = errorCode;
+    this.httpStatus = httpStatus;
+  }
+
+  /** Copy of this exception with the HTTP status of the response. */
+  public NotbankException withHttpStatus(int status) {
+    var copy = new NotbankException(errorType, getMessage(), getCause(), code, detail, errorCode,
+        Optional.of(status));
+    copy.setStackTrace(getStackTrace());
+    return copy;
   }
 
   public static class Factory {
@@ -84,6 +124,18 @@ public class NotbankException extends Exception {
           ErrorType.RESPONSE_ERROR,
           Optional.ofNullable(nbErrorResponse.message).orElse("<no message>"),
           Optional.empty(),
+          Optional.empty(),
+          Optional.ofNullable(nbErrorResponse.code),
+          Optional.empty());
+    }
+
+    public static NotbankException create(String message, String errorCode) {
+      return new NotbankException(
+          ErrorType.RESPONSE_ERROR,
+          message,
+          Optional.empty(),
+          Optional.empty(),
+          Optional.ofNullable(errorCode),
           Optional.empty());
     }
 
@@ -106,6 +158,16 @@ public class NotbankException extends Exception {
     if (code.isPresent()) {
       errMsgBuilder.append(" (code=");
       errMsgBuilder.append(code.get());
+      errMsgBuilder.append(")");
+    }
+    if (errorCode.isPresent()) {
+      errMsgBuilder.append(" (error_code=");
+      errMsgBuilder.append(errorCode.get());
+      errMsgBuilder.append(")");
+    }
+    if (httpStatus.isPresent()) {
+      errMsgBuilder.append(" (http_status=");
+      errMsgBuilder.append(httpStatus.get());
       errMsgBuilder.append(")");
     }
     var message = Optional.ofNullable(this.getMessage());

@@ -8,17 +8,41 @@ import java.util.UUID;
 import exchange.notbank.core.HttpConfiguration;
 import exchange.notbank.core.ParamBuilder;
 import exchange.notbank.wallet.constants.DepositPaymentMethod;
+import exchange.notbank.wallet.constants.WithdrawalPaymentMethod;
 
 public class CreateFiatWithdrawParamBuilder implements ParamBuilder {
   protected final Map<String, Object> params;
   protected HttpConfiguration httpConfiguration;
 
+  public CreateFiatWithdrawParamBuilder(Integer accountId, WithdrawalPaymentMethod paymentMethod, String currency,
+      BigDecimal amount) {
+    this(accountId.toString(), paymentMethod, currency, amount);
+  }
+
+  public CreateFiatWithdrawParamBuilder(String accountId, WithdrawalPaymentMethod paymentMethod, String currency,
+      BigDecimal amount) {
+    this(accountId, (Object) paymentMethod, currency, amount);
+  }
+
+  /**
+   * @deprecated Use the constructor with {@link WithdrawalPaymentMethod}.
+   */
+  @Deprecated
   public CreateFiatWithdrawParamBuilder(Integer accountId, DepositPaymentMethod paymentMethod, String currency,
       BigDecimal amount) {
     this(accountId.toString(), paymentMethod, currency, amount);
   }
 
+  /**
+   * @deprecated Use the constructor with {@link WithdrawalPaymentMethod}.
+   */
+  @Deprecated
   public CreateFiatWithdrawParamBuilder(String accountId, DepositPaymentMethod paymentMethod, String currency,
+      BigDecimal amount) {
+    this(accountId, (Object) paymentMethod, currency, amount);
+  }
+
+  private CreateFiatWithdrawParamBuilder(String accountId, Object paymentMethod, String currency,
       BigDecimal amount) {
     this.httpConfiguration = new HttpConfiguration();
     this.params = new HashMap<>();
@@ -26,6 +50,14 @@ public class CreateFiatWithdrawParamBuilder implements ParamBuilder {
     this.params.put("payment_method", paymentMethod);
     this.params.put("currency", currency);
     this.params.put("amount", amount.toPlainString());
+  }
+
+  /**
+   * Two-factor code. Required for ARS withdrawals unless one-step withdrawal covers the amount.
+   */
+  public CreateFiatWithdrawParamBuilder otp(String value) {
+    this.params.put("otp", value);
+    return this;
   }
 
   public CreateFiatWithdrawParamBuilder bankAccountId(String value) {
